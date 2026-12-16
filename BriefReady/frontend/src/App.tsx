@@ -1,13 +1,14 @@
 import { useMemo, useRef, useState } from 'react'
 import {
   AlertCircle, ArrowLeft, BarChart3, BookOpen, Check, CheckCircle2, ChevronDown,
-  Clipboard, ClipboardCheck, FileText, HelpCircle, LayoutDashboard, Loader2,
-  Menu, Plus, RotateCcw, Search, Send, ShieldCheck, Sparkles, Trash2, X,
+  Clipboard, FileText, HelpCircle, LayoutDashboard, Loader2,
+  Menu, Plus, RotateCcw, Search, ShieldCheck, Sparkles, Trash2, X,
 } from 'lucide-react'
 import { analyseRequest } from './services/api'
+import { clarificationApi, scopeApi, versionApi } from './services/api'
 import type { Analysis, ChecklistItem, Finding, MissingItem, Question } from './types'
 
-type Page = 'dashboard' | 'analysis' | 'how' | 'about'
+type Page = 'dashboard' | 'analysis' | 'clarification' | 'scope' | 'versions' | 'how' | 'about'
 const sampleRequest = 'Create a five-page portfolio website for a photographer. Include a gallery and contact form. Deliver it by 30 January 2027.'
 
 function Logo() {
@@ -31,10 +32,13 @@ function Sidebar({ page, setPage }: { page: Page; setPage: (page: Page) => void 
         <nav>
           <button className={page === 'dashboard' ? 'active' : ''} onClick={() => navigate('dashboard')}><LayoutDashboard size={18} />Dashboard</button>
           <button className={page === 'analysis' ? 'active' : ''} onClick={() => navigate('analysis')}><Plus size={18} />New Analysis</button>
+          <button className={page === 'clarification' ? 'active' : ''} onClick={() => navigate('clarification')}><HelpCircle size={18} />Client Clarification</button>
+          <button className={page === 'scope' ? 'active' : ''} onClick={() => navigate('scope')}><ShieldCheck size={18} />Scope Validation</button>
+          <button className={page === 'versions' ? 'active' : ''} onClick={() => navigate('versions')}><BarChart3 size={18} />Version History</button>
           <button className={page === 'how' ? 'active' : ''} onClick={() => navigate('how')}><BookOpen size={18} />How It Works</button>
           <button className={page === 'about' ? 'active' : ''} onClick={() => navigate('about')}><HelpCircle size={18} />About BriefReady</button>
         </nav>
-        <div className="privacyNote"><ShieldCheck size={16} /><span>Private by default<br /><small>No default storage</small></span></div>
+        <div className="privacyNote"><ShieldCheck size={16} /><span>Local project storage<br /><small>SQLite on this machine</small></span></div>
       </aside>
     </>
   )
@@ -55,7 +59,7 @@ function Dashboard({ setPage }: { setPage: (page: Page) => void }) {
           <h1>Turn vague requests into clear briefs.</h1>
           <p>BriefReady identifies confirmed requirements, ambiguous language and missing decisions before scope is assumed.</p>
           <div className="actions">
-            <button className="primary" onClick={() => setPage('analysis')}><Plus size={18} />New Analysis</button>
+            <button className="primary" onClick={() => {localStorage.removeItem('briefready-project-id'); setPage('analysis')}}><Plus size={18} />New Analysis</button>
             <button className="secondary" onClick={() => setPage('how')}>How it works</button>
           </div>
         </div>
@@ -139,7 +143,7 @@ function FindingCard({
           {onEdit && (editing
             ? <button className="secondary" onClick={save}><Check size={14}/>Save finding</button>
             : <button className="secondary" onClick={() => {setDraft(finding); setEditing(true)}}>Edit</button>)}
-          {onRemove && <button className="iconButton danger" title="Remove finding" onClick={() => onRemove(finding.id)}><Trash2 size={15}/></button>}
+          {onRemove && <button className="iconButton danger" title="Remove finding" onClick={() => {if(window.confirm('Remove this finding?')) onRemove(finding.id)}}><Trash2 size={15}/></button>}
         </div>}
       </div>}
     </article>
@@ -148,6 +152,7 @@ function FindingCard({
 
 function AnalysisPage() {
   const [text, setText] = useState('')
+  const [projectName, setProjectName] = useState('')
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -164,7 +169,9 @@ function AnalysisPage() {
     analysisRunning.current = true
     setError(''); setLoading(true)
     try {
-      const result = await analyseRequest(text)
+      const existingProjectId = localStorage.getItem('briefready-project-id') || undefined
+      const result = await analyseRequest(text, existingProjectId, projectName.trim() || undefined)
+      if (result.project_id) localStorage.setItem('briefready-project-id', result.project_id)
       setAnalysis(result); setBrief(result.draft_brief); setChecklist(result.checklist); setQuestions(result.questions)
       setActiveTab('overview')
     } catch (err) {
@@ -176,7 +183,7 @@ function AnalysisPage() {
   }
 
   const reset = () => {
-    setText(''); setAnalysis(null); setBrief({}); setChecklist([]); setQuestions([]); setError('')
+    setText(''); setProjectName(''); setAnalysis(null); setBrief({}); setChecklist([]); setQuestions([]); setError('')
     analysisRunning.current = false
   }
   const copy = async (value: string) => {
@@ -214,6 +221,7 @@ function AnalysisPage() {
     <main className="content analysisInputPage">
       <div className="pageHeading"><p className="eyebrow">NEW ANALYSIS</p><h1>Project request</h1><p>Paste the client's message. BriefReady will preserve it exactly and identify what is supported, ambiguous or missing.</p></div>
       <section className="requestPanel">
+        <div className="projectNameField"><label htmlFor="projectName">Project name</label><input id="projectName" value={projectName} onChange={e=>setProjectName(e.target.value)} placeholder="Optional — e.g. Photography portfolio" /></div>
         <div className="requestPanelHead"><div><label htmlFor="projectRequest">Client project request</label><p>Paste only the information provided by the client.</p></div><button className="textButton" onClick={() => setText(sampleRequest)}>Use example request</button></div>
         <textarea id="projectRequest" value={text} maxLength={10000} onChange={e => setText(e.target.value)} placeholder={'Example: Build a five-page portfolio website for a photographer. Include a gallery and contact form…'} />
         <div className="inputMeta"><span><ShieldCheck size={14}/> Avoid passwords, payment details and sensitive personal information.</span><span>{text.length.toLocaleString()} / 10,000</span></div>
@@ -243,7 +251,7 @@ function AnalysisPage() {
         <section className="summaryCard"><span>ANALYSIS SUMMARY</span><div className="summaryStats"><div><b>{analysis.confirmed.length}</b><small>Confirmed</small></div><div><b>{analysis.unclear.length}</b><small>Unclear</small></div><div><b>{analysis.missing.length}</b><small>Missing</small></div></div></section>
         <section className="panel full"><div className="cardHeader"><div><span>CONFIRMED REQUIREMENTS</span><h2>Supported by the source</h2></div></div>{analysis.confirmed.length ? analysis.confirmed.map(f => <FindingCard finding={f} key={f.id} onEdit={updated => updateFinding('confirmed', updated)} onRemove={id => removeFinding('confirmed', id)}/>) : <p className="emptyInline">No confirmed findings could be evidence-linked.</p>}</section>
         <section className="panel full"><div className="cardHeader"><div><span>UNCLEAR REQUIREMENTS</span><h2>Needs clarification</h2></div></div>{analysis.unclear.length ? analysis.unclear.map(f => <FindingCard finding={f} unclear key={f.id} onEdit={updated => updateFinding('unclear', updated)} onRemove={id => removeFinding('unclear', id)}/>) : <p className="emptyInline">No vague language was detected.</p>}</section>
-        <section className="panel full"><div className="cardHeader"><div><span>MISSING INFORMATION</span><h2>To be confirmed</h2></div><button className="secondary" onClick={addMissing}><Plus size={14}/>Add missing</button></div><div className="missingGrid">{analysis.missing.map(item => <article className="missingCard" key={item.id}><span>{item.priority}</span><input className="missingEdit" value={item.statement} onChange={e => updateMissing({...item, statement:e.target.value})}/><textarea className="missingReasonEdit" value={item.reason} onChange={e => updateMissing({...item, reason:e.target.value})}/><button className="iconButton danger" title="Remove missing item" onClick={() => removeMissing(item.id)}><Trash2 size={15}/></button></article>)}</div></section>
+        <section className="panel full"><div className="cardHeader"><div><span>MISSING INFORMATION</span><h2>To be confirmed</h2></div><button className="secondary" onClick={addMissing}><Plus size={14}/>Add missing</button></div><div className="missingGrid">{analysis.missing.map(item => <article className="missingCard" key={item.id}><span>{item.priority}</span><input className="missingEdit" value={item.statement} onChange={e => updateMissing({...item, statement:e.target.value})}/><textarea className="missingReasonEdit" value={item.reason} onChange={e => updateMissing({...item, reason:e.target.value})}/>        <button className="iconButton danger" title="Remove missing item" onClick={() => {if(window.confirm('Remove this missing item?')) removeMissing(item.id)}}><Trash2 size={15}/></button></article>)}</div></section>
       </div>}
 
       {activeTab === 'requirements' && <div className="requirementsGrid">
@@ -259,7 +267,7 @@ function AnalysisPage() {
 
       {activeTab === 'checklist' && <section className="panel checklistPanel">
         <div className="cardHeader"><div><span>DELIVERABLES</span><h2>Scope checklist</h2></div><div className="inlineActions"><button className="secondary" onClick={() => setChecklist(analysis.checklist.map(item => ({...item})))}><RotateCcw size={16}/>Reset</button><button className="primary" onClick={() => setChecklist([...checklist,{id:`custom-${Date.now()}`,name:'Custom deliverable',description:'Add an editable description',status:'To be confirmed',checked:false,source:'Added manually'}])}><Plus size={16}/>Add item</button></div></div>
-        {checklist.map((item,index) => <article className="checklistRow" key={item.id}><button className={`checkBox ${item.checked?'checked':''}`} onClick={() => setChecklist(list => list.map((row,i) => i===index ? {...row,checked:!row.checked}:row))} aria-label={`Toggle ${item.name}`}>{item.checked && <Check size={14}/>}</button><div className="checklistFields"><input value={item.name} onChange={e => setChecklist(list=>list.map((row,i)=>i===index?{...row,name:e.target.value}:row))}/><textarea value={item.description} onChange={e => setChecklist(list=>list.map((row,i)=>i===index?{...row,description:e.target.value}:row))}/><small>Source: {item.source}</small></div><span className={`statusChip ${item.status==='Confirmed'?'confirmed':item.status==='Needs clarification'?'unclear':'missing'}`}>{item.status}</span><button className="iconButton danger" title={`Delete ${item.name}`} onClick={() => setChecklist(list=>list.filter((_,i)=>i!==index))}><Trash2 size={16}/></button></article>)}
+        {checklist.map((item,index) => <article className="checklistRow" key={item.id}><button className={`checkBox ${item.checked?'checked':''}`} onClick={() => setChecklist(list => list.map((row,i) => i===index ? {...row,checked:!row.checked}:row))} aria-label={`Toggle ${item.name}`}>{item.checked && <Check size={14}/>}</button><div className="checklistFields"><input value={item.name} onChange={e => setChecklist(list=>list.map((row,i)=>i===index?{...row,name:e.target.value}:row))}/><textarea value={item.description} onChange={e => setChecklist(list=>list.map((row,i)=>i===index?{...row,description:e.target.value}:row))}/><small>Source: {item.source}</small></div><span className={`statusChip ${item.status==='Confirmed'?'confirmed':item.status==='Needs clarification'?'unclear':'missing'}`}>{item.status}</span><button className="iconButton danger" title={`Delete ${item.name}`} onClick={() => {if(window.confirm(`Delete ${item.name}?`)) setChecklist(list=>list.filter((_,i)=>i!==index))}}><Trash2 size={16}/></button></article>)}
       </section>}
 
       {activeTab === 'questions' && <section className="questionsPanel">
@@ -267,11 +275,125 @@ function AnalysisPage() {
         {(['P1','P2','P3'] as const).map(priority => {
           const group = questions.filter(q => q.priority===priority)
           if (!group.length) return null
-          return <section className="panel" key={priority}><div className="cardHeader"><div><span className={`priority ${priority.toLowerCase()}`}>{priority}</span><h2>{priority==='P1'?'Blocking':priority==='P2'?'Scope detail':'Preference / later'}</h2></div></div>{group.map(q => <article className="questionRow" key={q.id}><div className="questionText"><textarea value={q.question} onChange={e => setQuestions(list=>list.map(row=>row.id===q.id?{...row,question:e.target.value}:row))}/><p>{q.reason}</p></div><button className="iconButton" onClick={() => copy(q.question)} title="Copy question"><Clipboard size={16}/></button><button className="iconButton danger" onClick={() => setQuestions(list=>list.filter(row=>row.id!==q.id))}><Trash2 size={16}/></button></article>)}</section>
+          return <section className="panel" key={priority}><div className="cardHeader"><div><span className={`priority ${priority.toLowerCase()}`}>{priority}</span><h2>{priority==='P1'?'Blocking':priority==='P2'?'Scope detail':'Preference / later'}</h2></div></div>{group.map(q => <article className="questionRow" key={q.id}><div className="questionText"><textarea value={q.question} onChange={e => setQuestions(list=>list.map(row=>row.id===q.id?{...row,question:e.target.value}:row))}/><p>{q.reason}</p></div><button className="iconButton" onClick={() => copy(q.question)} title="Copy question"><Clipboard size={16}/></button><button className="iconButton danger" onClick={() => {if(window.confirm('Remove this question?')) setQuestions(list=>list.filter(row=>row.id!==q.id))}}><Trash2 size={16}/></button></article>)}</section>
         })}
       </section>}
     </main>
   )
+}
+
+function getProjectId() {
+  return localStorage.getItem('briefready-project-id') || ''
+}
+
+function ClarificationPage() {
+  const projectId = getProjectId()
+  const [questions, setQuestions] = useState<any[]>([])
+  const [history, setHistory] = useState<any[]>([])
+  const [responseDrafts, setResponseDrafts] = useState<Record<string,string>>({})
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [editResponseId,setEditResponseId] = useState('')
+  const [editResponseText,setEditResponseText] = useState('')
+  const load = async () => {
+    if (!projectId) { setError('Analyse a project request first.'); return }
+    try {
+      const data = await clarificationApi.list(projectId)
+      setQuestions(data.questions || [])
+      setHistory(data.history || [])
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to load clarifications.') }
+  }
+  useMemo(() => { void load() }, [])
+  const respond = async (questionId: string, status: string) => {
+    setLoading(true); setError('')
+    try {
+      const data = await clarificationApi.respond(projectId, questionId, responseDrafts[questionId] || '', status)
+      setQuestions(data.questions || [])
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to save response.') }
+    finally { setLoading(false) }
+  }
+  const reanalyse = async () => {
+    setLoading(true); setError('')
+    try { await clarificationApi.reanalyse(projectId); await load() }
+    catch (err) { setError(err instanceof Error ? err.message : 'Unable to reanalyse.') }
+    finally { setLoading(false) }
+  }
+  return (
+    <main className="content">
+      <div className="pageHeading"><p className="eyebrow">CLIENT CLARIFICATION</p><h1>Requirement responses</h1></div>
+      {error && <div className="errorBanner" role="alert">{error}</div>}
+      <div className="clarificationToolbar"><button className="primary" disabled={loading || !projectId} onClick={reanalyse}><RotateCcw size={16}/>Reanalyse with accepted responses</button></div>
+      {(['P1','P2','P3'] as const).map(priority => {
+        const group = questions.filter(q => q.priority === priority)
+        if (!group.length) return null
+        return <section className="panel clarificationGroup" key={priority}>
+          <div className="cardHeader"><div><span className={`priority ${priority.toLowerCase()}`}>{priority}</span><h2>{priority==='P1'?'Critical':priority==='P2'?'Important':'Optional'}</h2></div></div>
+          {group.map(q => <article className="clarificationCard" key={q.id}>
+            <div className="clarificationHead"><strong>{q.question}</strong><span className="statusChip missing">{q.status}</span></div>
+            <p>{q.reason}</p>
+            <textarea aria-label={`Response for ${q.question}`} value={responseDrafts[q.id] || ''} onChange={e => setResponseDrafts({...responseDrafts,[q.id]:e.target.value})} placeholder="Enter the exact client response…" />
+            <div className="clarificationActions">
+              <button className="secondary" disabled={loading || !(responseDrafts[q.id] || '').trim()} onClick={() => respond(q.id,'Answered')}>Save response</button>
+              <button className="primary" disabled={loading || !(responseDrafts[q.id] || '').trim()} onClick={() => respond(q.id,'Accepted')}>Accept response</button>
+              <button className="secondary" onClick={() => clarificationApi.status(projectId,q.id,'Needs Follow-up').then(load).catch(e=>setError(e.message))}>Needs follow-up</button>
+              <button className="iconButton danger" title="Reject response" onClick={() => clarificationApi.status(projectId,q.id,'Rejected').then(load).catch(e=>setError(e.message))}><X size={16}/></button>
+            </div>
+            {q.responses?.map((r:any) => <div className="responseHistory" key={r.id}>
+              {editResponseId === r.id ? <>
+                <input aria-label="Edit client response" value={editResponseText} onChange={e=>setEditResponseText(e.target.value)} />
+                <button className="secondary" onClick={async()=>{try {const data=await clarificationApi.editResponse(projectId,r.id,editResponseText);setQuestions(data.questions||[]);setEditResponseId('')} catch(e:any){setError(e.message)}}}>Save edit</button>
+              </> : <>
+                <b>{r.status}</b><span>{r.response}</span>
+                <button className="secondary" onClick={()=>{setEditResponseId(r.id);setEditResponseText(r.response)}}>Edit</button>
+              </>}
+              <small>{new Date(r.created_at).toLocaleString()}</small>
+            </div>)}
+          </article>)}
+        </section>
+      })}
+      {history.length>0 && <section className="panel"><div className="cardHeader"><span>CLARIFICATION HISTORY</span></div>{history.map(h => <article className="historyRow" key={h.id}><b>{h.status}</b><p>{h.explanation}</p><small>{new Date(h.created_at).toLocaleString()}</small></article>)}</section>}
+    </main>
+  )
+}
+
+function ScopePage() {
+  const projectId = getProjectId()
+  const [issues,setIssues] = useState<any[]>([])
+  const [error,setError] = useState('')
+  const load = async () => {
+    if (!projectId) { setError('Analyse a project request first.'); return }
+    try { setIssues((await scopeApi.list(projectId)).issues || []) } catch (err) { setError(err instanceof Error?err.message:'Unable to load scope.') }
+  }
+  useMemo(() => { void load() }, [])
+  const validate = async () => {
+    try { setIssues((await scopeApi.validate(projectId)).issues || []) } catch (err) { setError(err instanceof Error?err.message:'Unable to validate scope.') }
+  }
+  const resolve = async (issueId:string,status:string) => {
+    try { setIssues((await scopeApi.updateIssue(projectId,issueId,status)).issues || []) } catch (err) { setError(err instanceof Error?err.message:'Unable to update issue.') }
+  }
+  return <main className="content"><div className="pageHeading"><p className="eyebrow">SCOPE VALIDATION</p><h1>Project risk and completeness</h1></div>{error && <div className="errorBanner" role="alert">{error}</div>}<div className="clarificationToolbar"><button className="primary" disabled={!projectId} onClick={validate}><ShieldCheck size={16}/>Validate scope</button></div><div className="scopeSummary"><b>{issues.length}</b><span>Total issues</span><b>{issues.filter(i=>i.status==='Open').length}</b><span>Open</span></div>{issues.map(issue=><article className={`scopeIssue severity-${issue.severity.toLowerCase()}`} key={issue.id}><div><span>{issue.severity}</span><strong>{issue.issue_type}</strong></div><h3>{issue.description}</h3><p>{issue.explanation}</p><small>Suggested: {issue.suggested_clarification}</small><div className="clarificationActions"><button className="secondary" onClick={()=>resolve(issue.id,'Resolved')}>Resolve</button><button className="secondary" onClick={()=>resolve(issue.id,'Accepted Risk')}>Accept risk</button></div></article>)}</main>
+}
+
+function VersionsPage() {
+  const projectId = getProjectId()
+  const [versions,setVersions] = useState<any[]>([])
+  const [previous,setPrevious] = useState('')
+  const [current,setCurrent] = useState('')
+  const [report,setReport] = useState<any>(null)
+  const [error,setError] = useState('')
+  const load = async () => {
+    if (!projectId) { setError('Analyse a project request first.'); return }
+    try { const data=await versionApi.list(projectId); setVersions(data.versions||[]) } catch (err) { setError(err instanceof Error?err.message:'Unable to load versions.') }
+  }
+  useMemo(() => { void load() }, [])
+  const saveVersion = async () => {
+    try { await versionApi.create(projectId, `Scope snapshot ${versions.length+1}`); await load() } catch (err) { setError(err instanceof Error?err.message:'Unable to save version.') }
+  }
+  const compare = async () => {
+    if (!previous || !current) { setError('Select two versions to compare.'); return }
+    try { setReport((await versionApi.compare(projectId,previous,current)).report) } catch (err) { setError(err instanceof Error?err.message:'Unable to compare versions.') }
+  }
+  return <main className="content"><div className="pageHeading"><p className="eyebrow">VERSION HISTORY</p><h1>Scope snapshots and changes</h1></div>{error && <div className="errorBanner" role="alert">{error}</div>}<div className="clarificationToolbar"><button className="primary" disabled={!projectId} onClick={saveVersion}><Plus size={16}/>Save project version</button></div><div className="versionControls"><label>Previous<select value={previous} onChange={e=>setPrevious(e.target.value)}><option value="">Select version</option>{versions.map(v=><option value={v.id} key={v.id}>Version {v.version_number} — {v.name}</option>)}</select></label><label>Current<select value={current} onChange={e=>setCurrent(e.target.value)}><option value="">Select version</option>{versions.map(v=><option value={v.id} key={v.id}>Version {v.version_number} — {v.name}</option>)}</select></label><button className="secondary" disabled={!previous||!current} onClick={compare}>Compare versions</button></div><div className="versionGrid">{versions.map(v=><article className="versionCard" key={v.id}><span>VERSION {v.version_number}</span><strong>{v.name}</strong><small>{new Date(v.created_at).toLocaleString()}</small></article>)}</div>  {report && <section className="panel comparisonReport"><div className="cardHeader"><span>CHANGE IMPACT REPORT</span><button className="secondary" onClick={async()=>{const text=JSON.stringify(report,null,2); try {await navigator.clipboard.writeText(text)} catch {setError('Clipboard access was denied by the browser.')}}}><Clipboard size={15}/>Copy report</button></div>{report.changes.map((change:any,index:number)=><article className={`changeRow change-${change.change_type.toLowerCase()}`} key={index}><b>{change.change_type}</b><p>{change.explanation}</p><small>Confidence: {Math.round(change.confidence*100)}%</small></article>)}</section>}</main>
 }
 
 function SimplePage({ type }: { type: 'how'|'about' }) {
@@ -280,5 +402,12 @@ function SimplePage({ type }: { type: 'how'|'about' }) {
 
 export default function App() {
   const [page,setPage] = useState<Page>('dashboard')
-  return <div className="appShell"><Sidebar page={page} setPage={setPage}/>{page==='dashboard'?<Dashboard setPage={setPage}/>:page==='analysis'?<AnalysisPage/>:<SimplePage type={page}/>}</div>
+  const main =
+    page === 'dashboard' ? <Dashboard setPage={setPage}/> :
+    page === 'analysis' ? <AnalysisPage/> :
+    page === 'clarification' ? <ClarificationPage/> :
+    page === 'scope' ? <ScopePage/> :
+    page === 'versions' ? <VersionsPage/> :
+    <SimplePage type={page === 'how' ? 'how' : 'about'} />
+  return <div className="appShell"><Sidebar page={page} setPage={setPage}/>{main}</div>
 }

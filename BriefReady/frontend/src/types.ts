@@ -46,6 +46,7 @@ export interface Question {
 }
 
 export interface Analysis {
+  project_id?: string
   original_text: string
   confirmed: Finding[]
   unclear: Finding[]

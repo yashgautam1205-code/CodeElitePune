@@ -138,6 +138,39 @@ npm run dev
 
 No secrets or API keys are required.
 
+### Optional AI provider
+
+BriefReady uses its rule engine when AI configuration is absent:
+
+```powershell
+$env:BRIEFREADY_AI_API_KEY="your-provider-key"
+$env:BRIEFREADY_AI_BASE_URL="https://your-openai-compatible-provider.example/v1"
+$env:BRIEFREADY_AI_MODEL="your-model-name"
+$env:BRIEFREADY_AI_TIMEOUT="12"
+```
+
+The key remains server-side. AI output is accepted only for findings whose source quotation exists in the original request.
+
+## Round 3 features
+
+- Persistent SQLite project storage
+- Optional OpenAI-compatible semantic analysis with rule-engine fallback
+- Evidence verification and conflict/dependency detection
+- Client clarification responses, status changes and history
+- Accepted-response reanalysis
+- Scope validation and issue resolution
+- Project version snapshots
+- Semantic version comparison and change-impact reports
+
+## Final verification
+
+- Backend suite: 28 tests
+- Frontend Vitest suite: 8 tests
+- Playwright suite: 4 workflows
+- Production frontend build
+- SQLite project and version persistence after backend restart
+- Production dependency audit
+
 ## Known limitations
 
 - The engine is rule-based rather than AI-generated and does not understand every domain.

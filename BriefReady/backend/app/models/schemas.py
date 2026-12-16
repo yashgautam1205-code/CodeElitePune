@@ -5,6 +5,8 @@ from pydantic import BaseModel, Field
 class AnalysisRequest(BaseModel):
     request_text: str = Field(..., min_length=1)
     locale: Literal["en"] = "en"
+    project_id: str | None = None
+    project_name: str | None = None
 
 
 class Finding(BaseModel):
@@ -56,6 +58,7 @@ class Question(BaseModel):
 
 class AnalysisResponse(BaseModel):
     original_text: str
+    project_id: str | None = None
     confirmed: list[Finding]
     unclear: list[Finding]
     missing: list[MissingItem]

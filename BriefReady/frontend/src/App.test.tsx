@@ -28,6 +28,16 @@ describe('BriefReady frontend', () => {
     expect(screen.getByText('How BriefReady works')).toBeInTheDocument()
   })
 
+  it('navigates to Round 3 workspace screens', async () => {
+    render(<App />)
+    await userEvent.click(screen.getByRole('button', { name: 'Client Clarification' }))
+    expect(screen.getByText('Requirement responses')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Scope Validation' }))
+    expect(screen.getByText('Project risk and completeness')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Version History' }))
+    expect(screen.getByText('Scope snapshots and changes')).toBeInTheDocument()
+  })
+
   it('validates empty input', async () => {
     render(<App />)
     await userEvent.click(screen.getAllByRole('button', { name: 'New Analysis' })[0])
